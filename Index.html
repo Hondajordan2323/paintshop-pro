@@ -1,0 +1,2043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PaintShop Pro — Complete Inventory, QR & Fleet Tracker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- QR Code Generator Library (Outputs crisp inline SVG) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            shop: {
+              dark: '#0F172A',
+              slate: '#1E293B',
+              yellow: '#FACC15',
+              yellowHover: '#EAB308',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F1F5F9;
+      color: #0F172A;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Hide scrollbar for horizontal nav/filter bars */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Pulsing AirTag alert pin */
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+      70% { transform: scale(1.05); box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .pin-pulse {
+      animation: pulseRing 1.8s infinite;
+    }
+
+    /* Print Styles: Hide all app chrome and print only the QR label sheet */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-label-sheet,
+      #print-label-sheet * {
+        visibility: visible;
+      }
+      #print-label-sheet {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-label-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1.5px solid #0F172A !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== TOAST NOTIFICATIONS ==================== -->
+  <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <div id="login-screen" class="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border-t-8 border-yellow-400">
+      <!-- Brand Header -->
+      <div class="bg-slate-900 text-white p-6 text-center">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-yellow-400 text-slate-900 font-black text-2xl mb-3 shadow-md">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
+          </svg>
+        </div>
+        <h1 class="text-2xl font-black tracking-tight">PaintShop <span class="text-yellow-400">Pro</span></h1>
+        <p class="text-slate-400 text-xs sm:text-sm mt-1">Complete Inventory, QR &amp; AirTag Fleet Tracker</p>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <!-- Employee Selector + PIN Form -->
+        <form onsubmit="handleLoginSubmit(event)" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Select Employee</label>
+            <select id="login-employee-select" class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-slate-50 font-bold text-sm text-slate-900 outline-none focus:border-yellow-400">
+              <!-- Populated by JS -->
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">4-Digit PIN</label>
+            <input type="password" id="login-pin-input" maxlength="4" inputmode="numeric" placeholder="••••" class="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-center font-mono font-black text-xl tracking-[0.5em] text-slate-900 outline-none focus:border-yellow-400">
+          </div>
+          <p id="login-error" class="text-center text-red-600 text-xs font-bold min-h-[16px]"></p>
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-yellow-400 font-black text-sm shadow transition">
+            Sign In to Shop Floor →
+          </button>
+        </form>
+
+        <!-- One-Tap Demo Login Buttons -->
+        <div class="border-t border-slate-200 pt-4">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400 text-center mb-3">One-Tap Demo Login</p>
+          <div id="demo-login-grid" class="grid grid-cols-2 gap-2">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="app-shell" class="hidden flex-1 flex flex-col">
+
+    <!-- Persistent Top Header -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-lg border-b-4 border-yellow-400 no-print">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <!-- Brand & User Info -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-yellow-400 text-slate-900 flex items-center justify-center font-black shrink-0 shadow">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="font-black text-base sm:text-lg leading-tight tracking-tight truncate">PaintShop <span class="text-yellow-400">Pro</span></h1>
+            <div class="flex items-center gap-1.5 text-xs flex-wrap mt-0.5">
+              <span id="header-user-name" class="text-slate-200 font-semibold truncate">Brandon Hartley</span>
+              <span id="header-role-badge" class="px-1.5 py-0.5 rounded bg-yellow-400/20 text-yellow-300 font-bold text-[10px] uppercase">Admin</span>
+              <span id="cloud-sync-badge" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] uppercase">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                Live Cloud Sync
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Header Action Buttons -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="openScannerModal()" class="px-3.5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-500 active:scale-95 text-slate-900 font-black text-xs sm:text-sm flex items-center gap-1.5 shadow transition">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            <span>Scan QR</span>
+          </button>
+          <button onclick="logout()" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+            <span class="hidden sm:inline">Switch User</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Persistent 7-Tab Navigation Bar -->
+      <nav class="bg-slate-800 border-t border-slate-700">
+        <div class="max-w-7xl mx-auto px-2 sm:px-4 flex overflow-x-auto no-scrollbar gap-1">
+          <button onclick="switchTab('supplies')" data-tab="supplies" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold border-b-4 border-yellow-400 text-yellow-400 whitespace-nowrap flex items-center gap-1.5 transition">
+            <span>1. Supplies &amp; Racks</span>
+          </button>
+          <button onclick="switchTab('equipment')" data-tab="equipment" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold border-b-4 border-transparent text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+            <span>2. AirTag Map &amp; Tools</span>
+          </button>
+          <button onclick="switchTab('repairs')" data-tab="repairs" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold border-b-4 border-transparent text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+            <span>3. Items for Repair</span>
+            <span id="nav-repair-badge" class="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-900 text-[10px] font-black">0</span>
+          </button>
+          <button onclick="switchTab('alerts')" data-tab="alerts" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold border-b-4 border-transparent text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+            <span>4. Alerts</span>
+            <span id="nav-alert-badge" class="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black">0</span>
+          </button>
+          <button onclick="switchTab('labels')" data-tab="labels" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold border-b-4 border-transparent text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+            <span>5. QR Labels</span>
+          </button>
+          <button onclick="switchTab('activity')" data-tab="activity" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold border-b-4 border-transparent text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+            <span>6. Activity &amp; Jobs</span>
+          </button>
+          <button onclick="switchTab('employees')" data-tab="employees" class="nav-tab admin-only px-3.5 py-3 text-xs sm:text-sm font-bold border-b-4 border-transparent text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+            <span>7. Employees</span>
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Persistent Top Alert Summary Banner -->
+    <div id="top-alert-banner" onclick="switchTab('alerts')" class="hidden bg-red-600 hover:bg-red-700 text-white cursor-pointer transition no-print">
+      <div class="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold">
+        <div class="flex items-center gap-2 truncate">
+          <span class="animate-pulse text-base">🚨</span>
+          <span id="top-alert-summary" class="truncate">Active Shop Alerts</span>
+        </div>
+        <span class="underline shrink-0">View Alerts →</span>
+      </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5">
+
+      <!-- ==================== TAB 1: SUPPLIES & RACKS ==================== -->
+      <section id="tab-supplies" class="tab-panel space-y-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-900">Supplies &amp; Consumables Racks</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Exact trade descriptions, real-time quantities, check-in/check-out, and reorder alerts.</p>
+          </div>
+          <button onclick="openAddSupplyModal()" class="admin-only px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-yellow-400 font-extrabold text-xs sm:text-sm transition shadow-sm shrink-0">
+            + Add New Supply SKU
+          </button>
+        </div>
+
+        <!-- Zone Filter Tabs -->
+        <div class="flex overflow-x-auto no-scrollbar gap-2">
+          <button onclick="setZoneFilter('ALL')" data-zone="ALL" class="zone-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-yellow-400 whitespace-nowrap shadow-sm transition">All Zones</button>
+          <button onclick="setZoneFilter('RACKS')" data-zone="RACKS" class="zone-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap border border-slate-200 transition">Consumables Racks (R1–R3)</button>
+          <button onclick="setZoneFilter('TR')" data-zone="TR" class="zone-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap border border-slate-200 transition">Tool Room (TR)</button>
+        </div>
+
+        <!-- Search & Low Stock Toggle -->
+        <div class="flex flex-col sm:flex-row gap-3">
+          <div class="relative flex-1">
+            <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            <input type="text" id="supply-search" oninput="renderSupplies()" placeholder="Search SKU name, location code (e.g., R3-S2-B01), or trade description..." class="w-full pl-11 pr-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-yellow-400 outline-none text-sm font-medium shadow-sm">
+          </div>
+          <label class="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-white border border-slate-200 cursor-pointer select-none shadow-sm shrink-0">
+            <input type="checkbox" id="supply-low-only" onchange="renderSupplies()" class="w-4 h-4 accent-red-600 rounded">
+            <span class="text-sm font-bold text-slate-700">Low Stock Only</span>
+          </label>
+        </div>
+
+        <!-- Supplies Grid -->
+        <div id="supplies-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: AIRTAG MAP & TOOLS ==================== -->
+      <section id="tab-equipment" class="tab-panel hidden space-y-5">
+        <!-- Tactical AirTag Map Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-black text-base sm:text-lg flex items-center gap-2">
+                <span>📡 Live AirTag Equipment Map</span>
+              </h2>
+              <p class="text-xs text-slate-400">Tap any AirTag pin to jump to that tool's status, battery, and check-out record.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-bold">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>In Shop</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Checked Out</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-600"></span>Overdue / Low Battery</span>
+            </div>
+          </div>
+
+          <!-- Interactive SVG/CSS Tactical Map -->
+          <div class="relative w-full h-72 sm:h-80 bg-slate-800 overflow-hidden select-none">
+            <!-- Subtle Grid -->
+            <svg class="absolute inset-0 w-full h-full opacity-20" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <pattern id="mapgrid" width="32" height="32" patternUnits="userSpaceOnUse">
+                  <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#94A3B8" stroke-width="0.7"/>
+                </pattern>
+              </defs>
+              <rect width="100%" height="100%" fill="url(#mapgrid)" />
+              <!-- Decorative Road Lines -->
+              <path d="M 0 140 Q 250 110 500 150 T 1200 130" fill="none" stroke="#FACC15" stroke-width="2" stroke-dasharray="6 6" opacity="0.5"/>
+              <path d="M 380 0 L 420 350" fill="none" stroke="#94A3B8" stroke-width="1.5" opacity="0.4"/>
+            </svg>
+
+            <!-- Labeled Map Zones -->
+            <div class="absolute left-[48%] top-[50%] -translate-x-1/2 -translate-y-1/2 w-36 h-24 rounded-2xl border-2 border-dashed border-yellow-400/70 bg-yellow-400/10 flex flex-col items-center justify-end pb-1.5 pointer-events-none">
+              <span class="text-[10px] font-black uppercase tracking-wider text-yellow-300">Main Paint Shop</span>
+            </div>
+            <div class="absolute left-[20%] top-[25%] -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-600 text-[10px] font-bold text-slate-200 pointer-events-none">
+              📍 Smith Exterior
+            </div>
+            <div class="absolute left-[78%] top-[24%] -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-600 text-[10px] font-bold text-slate-200 pointer-events-none">
+              📍 Oakridge Remodel
+            </div>
+            <div class="absolute left-[24%] top-[76%] -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-600 text-[10px] font-bold text-slate-200 pointer-events-none">
+              📍 Downtown Condo
+            </div>
+            <div class="absolute left-[76%] top-[75%] -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-600 text-[10px] font-bold text-slate-200 pointer-events-none">
+              📍 Harbor View
+            </div>
+
+            <!-- Dynamic AirTag Pins Layer -->
+            <div id="map-pins-layer" class="absolute inset-0">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Equipment Search -->
+        <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div class="relative flex-1">
+            <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            <input type="text" id="eq-search" oninput="renderEquipment()" placeholder="Search tools, AirTag ID, job site, or employee..." class="w-full pl-11 pr-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-yellow-400 outline-none text-sm font-medium shadow-sm">
+          </div>
+        </div>
+
+        <!-- Equipment Cards Grid -->
+        <div id="equipment-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: ITEMS FOR REPAIR ==================== -->
+      <section id="tab-repairs" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-900">🔧 Items for Repair Board</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Visible to all employees in real time. Report damaged tools or maintenance needs immediately.</p>
+          </div>
+          <button onclick="openRepairModal()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs sm:text-sm shadow transition shrink-0">
+            + Report Item for Repair
+          </button>
+        </div>
+
+        <div id="repairs-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: ALERTS ==================== -->
+      <section id="tab-alerts" class="tab-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-900">🚨 Live Shop Alerts</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Automatic monitoring for 2-week overdue tools, low AirTag batteries (&lt; 20%), and low-stock supplies.</p>
+          </div>
+          <button onclick="copyReorderList()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-yellow-400 font-bold text-xs sm:text-sm transition shadow-sm shrink-0">
+            Copy Supplier Reorder List
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <!-- Overdue Equipment -->
+          <div class="bg-white rounded-2xl border-2 border-red-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="bg-red-600 text-white px-4 py-3 flex items-center justify-between">
+              <span class="font-extrabold text-sm">🚨 Overdue Equipment (14+ Days)</span>
+              <span id="alert-overdue-count" class="px-2 py-0.5 rounded-full bg-white text-red-600 font-black text-xs">0</span>
+            </div>
+            <div id="alert-overdue-list" class="p-4 space-y-3 flex-1"></div>
+          </div>
+
+          <!-- Low AirTag Battery -->
+          <div class="bg-white rounded-2xl border-2 border-amber-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="bg-amber-500 text-slate-900 px-4 py-3 flex items-center justify-between">
+              <span class="font-extrabold text-sm">🪫 Low AirTag Battery (&lt; 20%)</span>
+              <span id="alert-battery-count" class="px-2 py-0.5 rounded-full bg-slate-900 text-yellow-400 font-black text-xs">0</span>
+            </div>
+            <div id="alert-battery-list" class="p-4 space-y-3 flex-1"></div>
+          </div>
+
+          <!-- Low Stock Supplies -->
+          <div class="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="bg-slate-900 text-yellow-400 px-4 py-3 flex items-center justify-between">
+              <span class="font-extrabold text-sm">📦 Supply Reorder Alerts</span>
+              <span id="alert-stock-count" class="px-2 py-0.5 rounded-full bg-yellow-400 text-slate-900 font-black text-xs">0</span>
+            </div>
+            <div id="alert-stock-list" class="p-4 space-y-3 flex-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: QR LABELS ==================== -->
+      <section id="tab-labels" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4 no-print">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg sm:text-xl font-black text-slate-900">Printable QR Labels</h2>
+              <p class="text-xs sm:text-sm text-slate-500">Generate crisp SVG QR labels for Consumables Racks (R1–R3) or Compact 1"×1" Tool Room organizers.</p>
+            </div>
+            <button onclick="window.print()" class="px-5 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-500 text-slate-900 font-black text-sm flex items-center justify-center gap-2 shadow transition shrink-0">
+              <span>🖨️ Print Labels (<span id="selected-label-count">0</span>)</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl">
+              <button onclick="setLabelFormat('standard')" id="fmt-standard" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 text-yellow-400 transition">Shelf Beam Labels (R1–R3)</button>
+              <button onclick="setLabelFormat('compact')" id="fmt-compact" class="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">Compact 1"×1" Tool Room (TR)</button>
+            </div>
+            <div class="flex items-center gap-2 ml-auto">
+              <button onclick="selectAllLabels(true)" class="px-3 py-2 rounded-lg bg-slate-900 text-yellow-400 text-xs font-bold">Select All</button>
+              <button onclick="selectAllLabels(false)" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">Clear</button>
+            </div>
+          </div>
+
+          <div id="label-selector-list" class="max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Printable Label Sheet -->
+        <div id="print-label-sheet" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+          <div id="label-preview-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: ACTIVITY & JOB COST LOG ==================== -->
+      <section id="tab-activity" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-900">Activity &amp; Job Usage Log</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Live chronological feed of all supply check-outs, restocks, tool check-ins, and repair reports.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="activity-job-filter" onchange="renderActivity()" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-bold text-xs sm:text-sm text-slate-800 outline-none focus:border-yellow-400">
+              <option value="ALL">All Jobs / Clients</option>
+              <option value="Smith Exterior">Smith Exterior</option>
+              <option value="Oakridge Remodel">Oakridge Remodel</option>
+              <option value="Downtown Condo">Downtown Condo</option>
+              <option value="Harbor View Trim">Harbor View Trim</option>
+              <option value="Shop Restock">Shop Restock</option>
+              <option value="Main Paint Shop">Main Paint Shop</option>
+            </select>
+            <select id="activity-emp-filter" onchange="renderActivity()" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-bold text-xs sm:text-sm text-slate-800 outline-none focus:border-yellow-400">
+              <option value="ALL">All Employees</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="activity-feed" class="space-y-2.5">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 7: EMPLOYEES (ADMIN) ==================== -->
+      <section id="tab-employees" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-900">Employee Accounts &amp; PIN Management</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Add, edit, or remove crew logins, change 4-digit PINs, and assign Admin vs Crew permissions.</p>
+          </div>
+          <button onclick="openEmployeeModal()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-yellow-400 font-extrabold text-xs sm:text-sm shadow transition shrink-0">
+            + Add Employee
+          </button>
+        </div>
+
+        <div id="employees-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: QR SCANNER SIMULATOR ==================== -->
+  <div id="scanner-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl border-t-4 border-yellow-400">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h3 class="font-extrabold text-base">QR Scanner Simulator</h3>
+        </div>
+        <button onclick="closeModal('scanner-modal')" class="text-slate-400 hover:text-white p-1 font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="bg-slate-900 rounded-xl p-4 text-center">
+          <div class="w-28 h-28 mx-auto border-2 border-yellow-400 rounded-xl flex items-center justify-center relative">
+            <div class="absolute inset-x-2 h-0.5 bg-yellow-400 animate-bounce"></div>
+            <span class="text-[11px] font-mono text-slate-400">SCAN QR</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-2">Type a location/tool code or tap any item below to jump straight to Check-Out / Check-In.</p>
+        </div>
+        <form onsubmit="handleScanInput(event)" class="flex gap-2">
+          <input type="text" id="scan-input" placeholder="e.g., R3-S2-B01 or EQ-001" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm uppercase outline-none focus:border-yellow-400">
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-500 text-slate-900 font-black text-sm">Go</button>
+        </form>
+        <div id="scanner-quick-list" class="max-h-56 overflow-y-auto space-y-1.5 pr-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SUPPLY CHECK-OUT / CHECK-IN ==================== -->
+  <div id="supply-action-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border-t-4 border-yellow-400">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-start justify-between gap-2">
+        <div>
+          <span id="sup-act-loc" class="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono font-black text-xs">R3-S2-B01</span>
+          <h3 id="sup-act-name" class="font-extrabold text-lg mt-1 leading-snug">Optima Caulking</h3>
+          <p id="sup-act-desc" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button onclick="closeModal('supply-action-modal')" class="text-slate-400 hover:text-white p-1 font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+          <div>
+            <div class="text-[10px] font-bold uppercase text-slate-400">In Stock</div>
+            <div id="sup-act-qty" class="text-xl font-black text-slate-900">0</div>
+          </div>
+          <div class="border-x border-slate-200">
+            <div class="text-[10px] font-bold uppercase text-slate-400">Min Alert</div>
+            <div id="sup-act-min" class="text-lg font-bold text-red-600 mt-0.5">0</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-bold uppercase text-slate-400">Max Par</div>
+            <div id="sup-act-max" class="text-lg font-bold text-slate-700 mt-0.5">0</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="sup-btn-out" onclick="setSupplyMode('OUT')" class="py-3 rounded-xl font-extrabold text-sm border-2 border-slate-900 bg-slate-900 text-yellow-400">− Check Out</button>
+          <button type="button" id="sup-btn-in" onclick="setSupplyMode('IN')" class="py-3 rounded-xl font-extrabold text-sm border-2 border-slate-200 bg-white text-slate-600">+ Check In / Restock</button>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Quantity (<span id="sup-act-unit">units</span>)</label>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="adjustSupplyQty(-1)" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-xl">−</button>
+            <input type="number" id="sup-qty-input" value="1" min="1" class="flex-1 h-11 text-center rounded-xl border-2 border-slate-200 font-black text-lg outline-none focus:border-yellow-400">
+            <button type="button" onclick="adjustSupplyQty(1)" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-xl">+</button>
+            <button type="button" onclick="adjustSupplyQty(5)" class="px-3 h-11 rounded-xl bg-slate-200 hover:bg-slate-300 font-extrabold text-xs">+5</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Job / Client</label>
+          <select id="sup-job-select" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold text-sm text-slate-800 outline-none focus:border-yellow-400">
+            <option value="Smith Exterior">Smith Exterior</option>
+            <option value="Oakridge Remodel">Oakridge Remodel</option>
+            <option value="Downtown Condo">Downtown Condo</option>
+            <option value="Harbor View Trim">Harbor View Trim</option>
+            <option value="Shop Restock">Shop Restock</option>
+          </select>
+        </div>
+
+        <button onclick="submitSupplyAction()" class="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-500 text-slate-900 font-black text-sm shadow transition">
+          Confirm Supply Update
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EQUIPMENT CHECK-OUT ==================== -->
+  <div id="eq-checkout-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border-t-4 border-yellow-400">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-start justify-between">
+        <div>
+          <span id="co-eq-id" class="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono font-black text-xs">EQ-001</span>
+          <h3 id="co-eq-name" class="font-extrabold text-lg mt-1">Tool Name</h3>
+          <p id="co-eq-desc" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button onclick="closeModal('eq-checkout-modal')" class="text-slate-400 hover:text-white p-1 font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex justify-between">
+          <span class="text-slate-500 font-semibold">Checking Out As:</span>
+          <span id="co-eq-user" class="font-black text-slate-900">Employee</span>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Assign to Job Site</label>
+          <select id="co-eq-job" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold text-sm text-slate-800 outline-none focus:border-yellow-400">
+            <option value="Smith Exterior">Smith Exterior</option>
+            <option value="Oakridge Remodel">Oakridge Remodel</option>
+            <option value="Downtown Condo">Downtown Condo</option>
+            <option value="Harbor View">Harbor View</option>
+          </select>
+        </div>
+        <button onclick="confirmEquipmentCheckOut()" class="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-500 text-slate-900 font-black text-sm shadow transition">
+          Confirm Equipment Check-Out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: MANDATORY ✋ STOP TOOL CHECK-IN ==================== -->
+  <div id="stop-checkin-modal" class="fixed inset-0 bg-slate-900/85 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl border-4 border-red-600 max-h-[92vh] flex flex-col">
+      <!-- Red & Yellow STOP Header -->
+      <div class="bg-red-600 text-white px-5 py-4 flex items-center justify-between border-b-4 border-yellow-400">
+        <div class="flex items-center gap-3">
+          <span class="text-3xl">✋</span>
+          <div>
+            <h3 class="font-black text-base sm:text-lg tracking-tight uppercase">STOP — Mandatory Tool Check-In Notice</h3>
+            <p id="stop-tool-subtitle" class="text-xs text-red-100 font-bold"></p>
+          </div>
+        </div>
+        <button onclick="closeModal('stop-checkin-modal')" class="text-red-100 hover:text-white p-1 font-bold">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <!-- Exact Required Notice Box -->
+        <div class="p-4 rounded-xl bg-yellow-50 border-2 border-yellow-400 text-slate-900 text-sm font-bold leading-relaxed">
+          "You must check tools for visible damage, report such damage, indicate if tool needs maintenance such as a new Velcro pad on sander, and all tools must be cleaned extensively, washed, and all tools with motors must be blown out with air tools."
+        </div>
+
+        <!-- 3 Mandatory Checkboxes -->
+        <div class="space-y-2.5">
+          <p class="text-xs font-black uppercase tracking-wider text-slate-500">All 3 Confirmations Required Before Check-In:</p>
+          <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" id="chk-damage" onchange="updateStopConfirmState()" class="w-5 h-5 mt-0.5 accent-red-600 rounded shrink-0">
+            <span class="text-sm font-bold text-slate-800">1. I have checked this tool for visible damage and wear parts (e.g., Velcro pad, cords, guards).</span>
+          </label>
+          <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" id="chk-cleaned" onchange="updateStopConfirmState()" class="w-5 h-5 mt-0.5 accent-red-600 rounded shrink-0">
+            <span class="text-sm font-bold text-slate-800">2. Tool has been cleaned extensively and washed.</span>
+          </label>
+          <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" id="chk-blown" onchange="updateStopConfirmState()" class="w-5 h-5 mt-0.5 accent-red-600 rounded shrink-0">
+            <span class="text-sm font-bold text-slate-800">3. All motorized components/vents have been blown out with compressed air (or confirmed non-motorized).</span>
+          </label>
+        </div>
+
+        <!-- Optional Damage / Maintenance Toggle -->
+        <div class="border-t border-slate-200 pt-3">
+          <label class="flex items-center gap-2.5 cursor-pointer">
+            <input type="checkbox" id="chk-needs-repair" onchange="toggleInlineRepairFields()" class="w-4 h-4 accent-red-600 rounded">
+            <span class="text-sm font-extrabold text-red-700">Report damage or maintenance needed? (Posts live to Repair Board)</span>
+          </label>
+          <div id="inline-repair-box" class="hidden mt-3 space-y-2">
+            <label class="block text-xs font-bold uppercase text-slate-500">Issue / Maintenance Description *</label>
+            <textarea id="inline-repair-issue" rows="3" placeholder="e.g., Velcro pad worn smooth, trigger sticking, cord frayed..." class="w-full p-3 rounded-xl border border-red-300 text-sm outline-none focus:border-red-500"></textarea>
+          </div>
+        </div>
+
+        <p id="stop-error" class="text-xs font-bold text-red-600"></p>
+
+        <div class="flex gap-2.5 pt-1">
+          <button type="button" onclick="closeModal('stop-checkin-modal')" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button>
+          <button type="button" id="btn-confirm-stop-checkin" disabled onclick="confirmEquipmentCheckIn()" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-black text-sm shadow transition">
+            ✓ Confirm Check-In
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: REPORT ITEM FOR REPAIR ==================== -->
+  <div id="repair-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border-t-4 border-red-600">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-extrabold text-base">🔧 Report Item for Repair</h3>
+        <button onclick="closeModal('repair-modal')" class="text-slate-400 hover:text-white p-1 font-bold">✕</button>
+      </div>
+      <form onsubmit="handleRepairSubmit(event)" class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Date *</label>
+          <input type="date" id="rep-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tool Type *</label>
+          <input type="text" id="rep-type" required placeholder="e.g., Orbital Sander, Airless Sprayer" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-yellow-400">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tool Description *</label>
+          <input type="text" id="rep-tool-desc" required placeholder="e.g., Festool ETS EC 150/5 #2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-yellow-400">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Description of Issue *</label>
+          <textarea id="rep-issue" required rows="3" placeholder="e.g., Velcro pad worn smooth, trigger sticking..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-yellow-400"></textarea>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('repair-modal')" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow">Post Repair Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD NEW SUPPLY SKU (ADMIN) ==================== -->
+  <div id="add-supply-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl border-t-4 border-yellow-400 max-h-[90vh] flex flex-col">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-extrabold text-base">+ Add New Supply SKU</h3>
+        <button onclick="closeModal('add-supply-modal')" class="text-slate-400 hover:text-white p-1 font-bold">✕</button>
+      </div>
+      <form onsubmit="handleAddSupplySubmit(event)" class="p-5 space-y-3.5 overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Location Code *</label>
+            <input type="text" id="new-sup-loc" required placeholder="e.g., R3-S2-B05 or TR-ORG1-A4" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm uppercase outline-none focus:border-yellow-400">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Zone *</label>
+            <select id="new-sup-zone" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+              <option value="RACKS">Consumables Racks (R1–R3)</option>
+              <option value="TR">Tool Room (TR)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Item Name *</label>
+          <input type="text" id="new-sup-name" required placeholder="e.g., SherMax Caulking" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Trade Description *</label>
+          <textarea id="new-sup-desc" required rows="2" placeholder="e.g., Exterior nail heads and interior trim" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-yellow-400"></textarea>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Unit *</label>
+            <input type="text" id="new-sup-unit" required placeholder="tubes" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-yellow-400">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Qty *</label>
+            <input type="number" id="new-sup-qty" required min="0" value="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Min Alert *</label>
+            <input type="number" id="new-sup-min" required min="1" value="5" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Max Par *</label>
+            <input type="number" id="new-sup-max" required min="1" value="20" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+          </div>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('add-supply-modal')" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-500 text-slate-900 font-black text-sm shadow">Save Supply SKU</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD / EDIT EMPLOYEE (ADMIN) ==================== -->
+  <div id="employee-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border-t-4 border-yellow-400">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <h3 id="emp-modal-title" class="font-extrabold text-base">Add Employee</h3>
+        <button onclick="closeModal('employee-modal')" class="text-slate-400 hover:text-white p-1 font-bold">✕</button>
+      </div>
+      <form onsubmit="handleEmployeeSubmit(event)" class="p-5 space-y-3.5">
+        <input type="hidden" id="emp-edit-id">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Full Name / Display Name *</label>
+          <input type="text" id="emp-name" required placeholder="e.g., Carlos G." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Title / Position *</label>
+          <input type="text" id="emp-title" required placeholder="e.g., Lead Painter, Painter, Prep & Finish" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-yellow-400">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">4-Digit PIN *</label>
+            <input type="text" id="emp-pin" required maxlength="4" pattern="\d{4}" placeholder="4321" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm font-black outline-none focus:border-yellow-400">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Role *</label>
+            <select id="emp-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-yellow-400">
+              <option value="Crew">Crew</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('employee-modal')" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-500 text-slate-900 font-black text-sm shadow">Save Employee</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC (FIREBASE CLOUD SYNC + FULL FEATURES) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CLOUD CONFIG & SEED DATA
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    let db = null;
+    let auth = null;
+    let authUser = null;
+    let cloudEnabled = false;
+
+    const JOB_COORDS = {
+      'Main Paint Shop': { x: 48, y: 50 },
+      'Smith Exterior': { x: 20, y: 28 },
+      'Oakridge Remodel': { x: 78, y: 26 },
+      'Downtown Condo': { x: 24, y: 74 },
+      'Harbor View': { x: 76, y: 74 }
+    };
+
+    function daysAgoISO(days) {
+      return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    }
+
+    const DEFAULT_EMPLOYEES = [
+      { id: 'emp-1', name: 'Brandon Hartley', title: 'Owner / Admin', role: 'Admin', pin: '1234' },
+      { id: 'emp-2', name: 'Alex R.', title: 'Lead Painter', role: 'Crew', pin: '5678' },
+      { id: 'emp-3', name: 'Jordan M.', title: 'Painter', role: 'Crew', pin: '2468' },
+      { id: 'emp-4', name: 'Sam T.', title: 'Prep & Finish', role: 'Crew', pin: '1357' }
+    ];
+
+    const DEFAULT_SUPPLIES = [
+      { id: 'SUP-01', location: 'R3-S2-B01', zone: 'RACKS', name: 'Optima Caulking', description: 'Class 50 sealant for exterior siding and trim', unit: 'tubes', qty: 18, min: 12, max: 36 },
+      { id: 'SUP-02', location: 'R3-S2-B02', zone: 'RACKS', name: 'SherMax Caulking', description: 'Exterior nail heads and interior trim', unit: 'tubes', qty: 9, min: 12, max: 36 },
+      { id: 'SUP-03', location: 'R1-S2-B01', zone: 'RACKS', name: '6" 60-Grit Sanding Discs', description: 'Heavy stripping and rough wood prep', unit: 'boxes', qty: 4, min: 3, max: 10 },
+      { id: 'SUP-04', location: 'R1-S2-B02', zone: 'RACKS', name: '6" 80-Grit Sanding Discs', description: 'Initial sanding for exterior siding and bare wood', unit: 'boxes', qty: 6, min: 3, max: 10 },
+      { id: 'SUP-05', location: 'R1-S2-B03', zone: 'RACKS', name: '6" 120-Grit Sanding Discs', description: 'Mid-grit smoothing between primer coats', unit: 'boxes', qty: 2, min: 4, max: 10 },
+      { id: 'SUP-06', location: 'R1-S2-B05', zone: 'RACKS', name: '6" 220-Grit Sanding Discs', description: 'Fine finish sanding for cabinets and interior trim', unit: 'boxes', qty: 8, min: 4, max: 12 },
+      { id: 'SUP-07', location: 'R1-S3-B01', zone: 'RACKS', name: 'Fine Sanding Sponges', description: 'Contour sanding on baseboards and door profiles', unit: 'pcs', qty: 14, min: 10, max: 30 },
+      { id: 'SUP-08', location: 'R2-S2-B01', zone: 'RACKS', name: 'Titebond II Wood Glue', description: 'Water-resistant exterior/interior wood adhesive', unit: 'bottles', qty: 5, min: 3, max: 8 },
+      { id: 'SUP-09', location: 'R2-S2-B02', zone: 'RACKS', name: 'Simple Green Cleaner', description: 'Concentrated all-purpose degreaser for surface prep', unit: 'jugs', qty: 4, min: 2, max: 6 },
+      { id: 'SUP-10', location: 'R2-S4-B01', zone: 'RACKS', name: 'Paint Thinner', description: 'Oil-based thinning and brush/sprayer cleanup', unit: 'gallons', qty: 2, min: 3, max: 8 },
+      { id: 'SUP-11', location: 'R3-S3-B03', zone: 'RACKS', name: '2.5" Angled Sash Brush', description: 'Precision cut-in brush for trim, doors, and ceilings', unit: 'pcs', qty: 10, min: 6, max: 18 },
+      { id: 'SUP-12', location: 'R3-S4-B01', zone: 'RACKS', name: '9" Roller Cover (3/8" Nap)', description: 'Smooth-to-semi-smooth drywall and ceiling finish', unit: 'pcs', qty: 16, min: 10, max: 30 },
+      { id: 'SUP-13', location: 'R3-S4-B03', zone: 'RACKS', name: '3M 2090 Blue Tape 1.5"', description: '14-day clean removal masking tape for trim and glass', unit: 'rolls', qty: 7, min: 12, max: 36 },
+      { id: 'SUP-14', location: 'TR-ORG1-A2', zone: 'TR', name: 'Herzo 7" Dust Shroud', description: 'Universal grinder dust extraction shroud for heavy prep', unit: 'units', qty: 2, min: 1, max: 3 },
+      { id: 'SUP-15', location: 'TR-ORG2-B4', zone: 'TR', name: '#8 x 1-1/4" Stainless Screws', description: 'Exterior trim and hardware fasteners (Tool Room Sorter)', unit: 'boxes', qty: 1, min: 2, max: 5 }
+    ];
+
+    const DEFAULT_EQUIPMENT = [
+      {
+        id: 'EQ-001',
+        name: 'Festool ETS EC 150/5 Sander',
+        toolType: 'Orbital Sander',
+        description: 'Brushless 6-inch random orbital finish sander for cabinets & trim',
+        airTagId: 'AT-101',
+        battery: 84,
+        status: 'CHECKED_OUT',
+        location: 'Oakridge Remodel',
+        coords: { x: 78, y: 28 },
+        lastCheckedOutBy: 'Alex R.',
+        lastCheckedOutAt: daysAgoISO(17),
+        lastPing: '2 mins ago'
+      },
+      {
+        id: 'EQ-002',
+        name: 'Graco Ultra Max II 495 PC Pro',
+        toolType: 'Airless Sprayer',
+        description: 'High-output electric airless paint sprayer for exterior siding & interiors',
+        airTagId: 'AT-102',
+        battery: 12,
+        status: 'CHECKED_OUT',
+        location: 'Smith Exterior',
+        coords: { x: 20, y: 29 },
+        lastCheckedOutBy: 'Jordan M.',
+        lastCheckedOutAt: daysAgoISO(3),
+        lastPing: '4 mins ago'
+      },
+      {
+        id: 'EQ-003',
+        name: 'Festool CT 26 E Dust Extractor',
+        toolType: 'Dust Extractor',
+        description: 'HEPA jobsite vacuum with auto-start for dustless sanding',
+        airTagId: 'AT-103',
+        battery: 16,
+        status: 'IN_SHOP',
+        location: 'Main Paint Shop',
+        coords: { x: 44, y: 50 },
+        lastCheckedOutBy: 'Sam T.',
+        lastCheckedOutAt: daysAgoISO(8),
+        lastPing: 'Just now'
+      },
+      {
+        id: 'EQ-004',
+        name: 'Titan Impact 440 Airless Sprayer',
+        toolType: 'Airless Sprayer',
+        description: 'Mid-size airless sprayer for residential trim, doors, and primers',
+        airTagId: 'AT-104',
+        battery: 91,
+        status: 'CHECKED_OUT',
+        location: 'Downtown Condo',
+        coords: { x: 24, y: 74 },
+        lastCheckedOutBy: 'Sam T.',
+        lastCheckedOutAt: daysAgoISO(5),
+        lastPing: '7 mins ago'
+      },
+      {
+        id: 'EQ-005',
+        name: 'DeWalt 12" Compound Miter Saw',
+        toolType: 'Miter Saw',
+        description: 'Precision trim and baseboard cutting saw',
+        airTagId: 'AT-105',
+        battery: 78,
+        status: 'IN_SHOP',
+        location: 'Main Paint Shop',
+        coords: { x: 52, y: 50 },
+        lastCheckedOutBy: 'Brandon Hartley',
+        lastCheckedOutAt: daysAgoISO(10),
+        lastPing: '1 min ago'
+      }
+    ];
+
+    const DEFAULT_REPAIRS = [
+      {
+        id: 'REP-101',
+        date: new Date().toISOString().slice(0, 10),
+        toolType: 'Orbital Sander',
+        toolDescription: 'Festool ETS EC 150/5 #2',
+        issue: 'Velcro pad worn smooth — 6" sanding discs slipping off during cabinet prep.',
+        reportedBy: 'Alex R.',
+        status: 'Needs Repair'
+      },
+      {
+        id: 'REP-102',
+        date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+        toolType: 'Airless Spray Gun',
+        toolDescription: 'Graco Contractor PC Gun (495 Rig)',
+        issue: 'Leaking hose swivel under pressure; needs replacement seal kit.',
+        reportedBy: 'Jordan M.',
+        status: 'In Repair'
+      }
+    ];
+
+    const DEFAULT_LOGS = [
+      { id: 'LOG-1', type: 'EQUIPMENT', user: 'Alex R.', job: 'Oakridge Remodel', message: 'Checked OUT Festool ETS EC 150/5 Sander (EQ-001) to Oakridge Remodel', timestamp: daysAgoISO(17) },
+      { id: 'LOG-2', type: 'EQUIPMENT', user: 'Jordan M.', job: 'Smith Exterior', message: 'Checked OUT Graco Ultra Max II 495 PC Pro (EQ-002) to Smith Exterior', timestamp: daysAgoISO(3) },
+      { id: 'LOG-3', type: 'SUPPLY', user: 'Alex R.', job: 'Smith Exterior', message: 'Checked OUT 6 × Optima Caulking (R3-S2-B01) for Smith Exterior', timestamp: daysAgoISO(1) },
+      { id: 'LOG-4', type: 'REPAIR', user: 'Jordan M.', job: 'Main Paint Shop', message: 'Reported repair for Graco Contractor PC Gun: Leaking hose swivel under pressure', timestamp: daysAgoISO(1) }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & FIRESTORE SYNC
+    // =========================================================================
+    let employees = [];
+    let supplies = [];
+    let equipment = [];
+    let repairs = [];
+    let logs = [];
+
+    let currentUser = null;
+    let activeTab = 'supplies';
+    let activeZone = 'ALL';
+    let activeSupplyId = null;
+    let supplyActionMode = 'OUT';
+    let activeEqId = null;
+    let selectedLabelIds = new Set();
+    let labelFormat = 'standard';
+
+    function colRef(name) {
+      return collection(db, 'artifacts', appId, 'public', 'data', name);
+    }
+    function docRef(name, id) {
+      return doc(db, 'artifacts', appId, 'public', 'data', name, id);
+    }
+
+    function setSyncBadge(mode) {
+      const el = document.getElementById('cloud-sync-badge');
+      if (!el) return;
+      if (mode === 'live') {
+        el.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] uppercase';
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Live Cloud Sync';
+      } else {
+        el.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px] uppercase';
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Local Session';
+      }
+    }
+
+    async function saveRecord(colName, record) {
+      if (cloudEnabled && authUser) {
+        try {
+          await setDoc(docRef(colName, record.id), record);
+        } catch (err) {
+          console.error(`Cloud save error (${colName}):`, err);
+        }
+      }
+    }
+
+    async function deleteRecord(colName, id) {
+      if (cloudEnabled && authUser) {
+        try {
+          await deleteDoc(docRef(colName, id));
+        } catch (err) {
+          console.error(`Cloud delete error (${colName}):`, err);
+        }
+      }
+    }
+
+    async function seedIfEmpty(colName, rows) {
+      const snap = await getDocs(colRef(colName));
+      if (snap.empty) {
+        for (const r of rows) {
+          await setDoc(docRef(colName, r.id), r);
+        }
+      }
+    }
+
+    function loadFallbackData() {
+      employees = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+      supplies = JSON.parse(JSON.stringify(DEFAULT_SUPPLIES));
+      equipment = JSON.parse(JSON.stringify(DEFAULT_EQUIPMENT));
+      repairs = JSON.parse(JSON.stringify(DEFAULT_REPAIRS));
+      logs = JSON.parse(JSON.stringify(DEFAULT_LOGS));
+      preselectLabels();
+      setSyncBadge('local');
+      renderLoginOptions();
+    }
+
+    async function initCloud() {
+      if (!firebaseConfig) {
+        loadFallbackData();
+        return;
+      }
+      try {
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (initialAuthToken) {
+          await signInWithCustomToken(auth, initialAuthToken);
+        } else {
+          await signInAnonymously(auth);
+        }
+        authUser = auth.currentUser;
+        if (!authUser) {
+          loadFallbackData();
+          return;
+        }
+        cloudEnabled = true;
+
+        await Promise.all([
+          seedIfEmpty('employees', DEFAULT_EMPLOYEES),
+          seedIfEmpty('supplies', DEFAULT_SUPPLIES),
+          seedIfEmpty('equipment', DEFAULT_EQUIPMENT),
+          seedIfEmpty('repairs', DEFAULT_REPAIRS),
+          seedIfEmpty('activityLog', DEFAULT_LOGS)
+        ]);
+
+        // Ensure existing seeded Admin account is updated to Brandon Hartley
+        await setDoc(docRef('employees', 'emp-1'), DEFAULT_EMPLOYEES[0], { merge: true });
+
+        onSnapshot(colRef('employees'), (snap) => {
+          employees = snap.docs.map(d => d.data());
+          renderLoginOptions();
+          if (currentUser) refreshAll();
+        }, (err) => console.error('Employees sync error:', err));
+
+        onSnapshot(colRef('supplies'), (snap) => {
+          supplies = snap.docs.map(d => d.data()).sort((a, b) => a.location.localeCompare(b.location));
+          if (selectedLabelIds.size === 0) preselectLabels();
+          if (currentUser) refreshAll();
+        }, (err) => console.error('Supplies sync error:', err));
+
+        onSnapshot(colRef('equipment'), (snap) => {
+          equipment = snap.docs.map(d => d.data()).sort((a, b) => a.id.localeCompare(b.id));
+          if (currentUser) refreshAll();
+        }, (err) => console.error('Equipment sync error:', err));
+
+        onSnapshot(colRef('repairs'), (snap) => {
+          repairs = snap.docs.map(d => d.data()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          if (currentUser) refreshAll();
+        }, (err) => console.error('Repairs sync error:', err));
+
+        onSnapshot(colRef('activityLog'), (snap) => {
+          logs = snap.docs.map(d => d.data()).sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+          if (currentUser) refreshAll();
+        }, (err) => console.error('Logs sync error:', err));
+
+        setSyncBadge('live');
+      } catch (err) {
+        console.error('Firebase init failed, using local session:', err);
+        loadFallbackData();
+      }
+    }
+
+    function preselectLabels() {
+      selectedLabelIds.clear();
+      supplies.slice(0, 6).forEach(s => selectedLabelIds.add(s.id));
+    }
+
+    function addLog(type, job, message) {
+      const entry = {
+        id: 'LOG-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        type,
+        user: currentUser ? currentUser.name : 'System',
+        job: job || 'Main Paint Shop',
+        message,
+        timestamp: new Date().toISOString()
+      };
+      if (!cloudEnabled) logs.unshift(entry);
+      saveRecord('activityLog', entry);
+    }
+
+    function getDaysOut(iso) {
+      if (!iso) return 0;
+      return Math.floor((Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24));
+    }
+
+    // =========================================================================
+    // 3. LOGIN & ROLE PERMISSIONS
+    // =========================================================================
+    function renderLoginOptions() {
+      const sel = document.getElementById('login-employee-select');
+      const grid = document.getElementById('demo-login-grid');
+      if (!sel || !grid) return;
+
+      sel.innerHTML = employees.map(e => `<option value="${e.id}">${escapeHtml(e.name)} — ${escapeHtml(e.title)}</option>`).join('');
+      grid.innerHTML = employees.map(e => `
+        <button type="button" onclick="quickLogin('${e.id}')" class="p-2.5 rounded-xl bg-slate-100 hover:bg-yellow-50 border border-slate-200 hover:border-yellow-400 text-left transition">
+          <div class="font-extrabold text-xs text-slate-900 truncate">${escapeHtml(e.name)}</div>
+          <div class="text-[10px] text-slate-500 font-semibold truncate">${escapeHtml(e.title)} • PIN ${e.pin}</div>
+        </button>
+      `).join('');
+    }
+
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      const id = document.getElementById('login-employee-select').value;
+      const pin = document.getElementById('login-pin-input').value.trim();
+      const emp = employees.find(x => x.id === id && x.pin === pin);
+      if (!emp) {
+        document.getElementById('login-error').textContent = 'Incorrect 4-digit PIN for selected employee.';
+        return;
+      }
+      completeLogin(emp);
+    }
+
+    function quickLogin(empId) {
+      const emp = employees.find(x => x.id === empId);
+      if (emp) completeLogin(emp);
+    }
+
+    function completeLogin(emp) {
+      currentUser = emp;
+      document.getElementById('login-error').textContent = '';
+      document.getElementById('login-pin-input').value = '';
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+
+      document.getElementById('header-user-name').textContent = emp.name;
+      document.getElementById('header-role-badge').textContent = emp.role;
+
+      const isAdmin = emp.role === 'Admin';
+      document.querySelectorAll('.admin-only').forEach(el => {
+        el.classList.toggle('hidden', !isAdmin);
+      });
+
+      switchTab('supplies');
+      showToast(`Welcome, ${emp.name}`, 'success');
+    }
+
+    function logout() {
+      currentUser = null;
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      renderLoginOptions();
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & GLOBAL ALERTS BANNER
+    // =========================================================================
+    function switchTab(tabId) {
+      activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const panel = document.getElementById(`tab-${tabId}`);
+      if (panel) panel.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.classList.toggle('border-yellow-400', active);
+        btn.classList.toggle('text-yellow-400', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+
+      refreshAll();
+    }
+
+    function getAlertsSummary() {
+      const overdue = equipment.filter(eq => eq.status === 'CHECKED_OUT' && getDaysOut(eq.lastCheckedOutAt) >= 14);
+      const lowBattery = equipment.filter(eq => eq.battery < 20);
+      const lowStock = supplies.filter(s => s.qty <= s.min);
+      const openRepairs = repairs.filter(r => r.status !== 'Fixed');
+      return { overdue, lowBattery, lowStock, openRepairs, totalAlerts: overdue.length + lowBattery.length + lowStock.length };
+    }
+
+    function updateGlobalBadges() {
+      const a = getAlertsSummary();
+      document.getElementById('nav-alert-badge').textContent = a.totalAlerts;
+      document.getElementById('nav-repair-badge').textContent = a.openRepairs.length;
+
+      const banner = document.getElementById('top-alert-banner');
+      if (a.totalAlerts > 0 || a.openRepairs.length > 0) {
+        banner.classList.remove('hidden');
+        const parts = [];
+        if (a.overdue.length) parts.push(`${a.overdue.length} Overdue Tool(s) 14d+`);
+        if (a.lowBattery.length) parts.push(`${a.lowBattery.length} Low AirTag Battery`);
+        if (a.lowStock.length) parts.push(`${a.lowStock.length} Low Stock Supplies`);
+        if (a.openRepairs.length) parts.push(`${a.openRepairs.length} Open Repair(s)`);
+        document.getElementById('top-alert-summary').textContent = parts.join('  •  ');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function refreshAll() {
+      updateGlobalBadges();
+      if (activeTab === 'supplies') renderSupplies();
+      if (activeTab === 'equipment') renderEquipment();
+      if (activeTab === 'repairs') renderRepairs();
+      if (activeTab === 'alerts') renderAlerts();
+      if (activeTab === 'labels') renderLabelsTab();
+      if (activeTab === 'activity') renderActivity();
+      if (activeTab === 'employees') renderEmployees();
+    }
+
+    // =========================================================================
+    // 5. SUPPLIES & RACKS
+    // =========================================================================
+    function setZoneFilter(zone) {
+      activeZone = zone;
+      document.querySelectorAll('.zone-btn').forEach(btn => {
+        const active = btn.dataset.zone === zone;
+        btn.className = active
+          ? 'zone-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-yellow-400 whitespace-nowrap shadow-sm transition'
+          : 'zone-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap border border-slate-200 transition';
+      });
+      renderSupplies();
+    }
+
+    function renderSupplies() {
+      const q = document.getElementById('supply-search').value.trim().toLowerCase();
+      const lowOnly = document.getElementById('supply-low-only').checked;
+      const isAdmin = currentUser && currentUser.role === 'Admin';
+
+      const filtered = supplies.filter(s => {
+        const matchZone = activeZone === 'ALL' || s.zone === activeZone;
+        const matchLow = !lowOnly || s.qty <= s.min;
+        const matchQ = !q ||
+          s.name.toLowerCase().includes(q) ||
+          s.location.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q);
+        return matchZone && matchLow && matchQ;
+      });
+
+      const grid = document.getElementById('supplies-grid');
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center text-slate-500 font-bold border border-slate-200">No supplies match your filter.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(s => {
+        const isLow = s.qty <= s.min;
+        const pct = Math.min(100, Math.round((s.qty / Math.max(1, s.max)) * 100));
+        return `
+          <div class="bg-white rounded-2xl p-4 border-2 ${isLow ? 'border-red-300' : 'border-slate-200'} shadow-sm flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="px-2 py-0.5 rounded bg-slate-900 text-yellow-400 font-mono font-bold text-xs">${s.location}</span>
+                ${isLow
+                  ? `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-extrabold">🚨 Low Stock</span>`
+                  : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-extrabold">In Stock</span>`}
+              </div>
+              <h3 class="font-extrabold text-slate-900 text-base">${escapeHtml(s.name)}</h3>
+              <p class="text-xs text-slate-600 mt-1 leading-relaxed">${escapeHtml(s.description)}</p>
+            </div>
+
+            <div class="space-y-2.5 pt-2 border-t border-slate-100">
+              <div class="flex items-end justify-between">
+                <div>
+                  <span class="text-2xl font-black ${isLow ? 'text-red-600' : 'text-slate-900'}">${s.qty}</span>
+                  <span class="text-xs font-semibold text-slate-500 ml-1">${escapeHtml(s.unit)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
+                  <span>Min:</span>
+                  ${isAdmin ? `
+                    <input type="number" min="1" value="${s.min}" onchange="updateReorderMin('${s.id}', this.value)" class="w-12 text-center font-black text-slate-900 bg-slate-50 border border-slate-300 rounded py-0.5 outline-none focus:border-yellow-400">
+                  ` : `<strong class="text-slate-800">${s.min}</strong>`}
+                  <span>/ Max: ${s.max}</span>
+                </div>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full ${isLow ? 'bg-red-500' : 'bg-yellow-400'}" style="width: ${pct}%"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button onclick="openSupplyActionModal('${s.id}', 'OUT')" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-yellow-400 font-extrabold text-xs transition">− Check Out</button>
+                <button onclick="openSupplyActionModal('${s.id}', 'IN')" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition">+ Check In</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function updateReorderMin(id, val) {
+      const s = supplies.find(x => x.id === id);
+      const n = parseInt(val, 10);
+      if (!s || isNaN(n) || n < 1) return;
+      s.min = n;
+      await saveRecord('supplies', s);
+      refreshAll();
+      showToast(`Min reorder alert for ${s.name} set to ${n}`, 'success');
+    }
+
+    function openSupplyActionModal(id, mode = 'OUT') {
+      const s = supplies.find(x => x.id === id);
+      if (!s) return;
+      activeSupplyId = id;
+      document.getElementById('sup-act-loc').textContent = s.location;
+      document.getElementById('sup-act-name').textContent = s.name;
+      document.getElementById('sup-act-desc').textContent = s.description;
+      document.getElementById('sup-act-qty').textContent = s.qty;
+      document.getElementById('sup-act-min').textContent = s.min;
+      document.getElementById('sup-act-max').textContent = s.max;
+      document.getElementById('sup-act-unit').textContent = s.unit;
+      document.getElementById('sup-qty-input').value = 1;
+      setSupplyMode(mode);
+      openModal('supply-action-modal');
+    }
+
+    function setSupplyMode(mode) {
+      supplyActionMode = mode;
+      const outBtn = document.getElementById('sup-btn-out');
+      const inBtn = document.getElementById('sup-btn-in');
+      const jobSel = document.getElementById('sup-job-select');
+      if (mode === 'OUT') {
+        outBtn.className = 'py-3 rounded-xl font-extrabold text-sm border-2 border-slate-900 bg-slate-900 text-yellow-400';
+        inBtn.className = 'py-3 rounded-xl font-extrabold text-sm border-2 border-slate-200 bg-white text-slate-600';
+        if (jobSel.value === 'Shop Restock') jobSel.value = 'Smith Exterior';
+      } else {
+        inBtn.className = 'py-3 rounded-xl font-extrabold text-sm border-2 border-emerald-600 bg-emerald-600 text-white';
+        outBtn.className = 'py-3 rounded-xl font-extrabold text-sm border-2 border-slate-200 bg-white text-slate-600';
+        jobSel.value = 'Shop Restock';
+      }
+    }
+
+    function adjustSupplyQty(delta) {
+      const inp = document.getElementById('sup-qty-input');
+      inp.value = Math.max(1, (parseInt(inp.value, 10) || 1) + delta);
+    }
+
+    async function submitSupplyAction() {
+      const s = supplies.find(x => x.id === activeSupplyId);
+      if (!s) return;
+      const qty = parseInt(document.getElementById('sup-qty-input').value, 10);
+      const job = document.getElementById('sup-job-select').value;
+      if (!qty || qty <= 0) return;
+
+      if (supplyActionMode === 'OUT') {
+        if (qty > s.qty) {
+          showToast(`Only ${s.qty} ${s.unit} available`, 'error');
+          return;
+        }
+        s.qty -= qty;
+        await saveRecord('supplies', s);
+        addLog('SUPPLY', job, `Checked OUT ${qty} × ${s.name} (${s.location}) for ${job}`);
+      } else {
+        s.qty += qty;
+        await saveRecord('supplies', s);
+        addLog('SUPPLY', job, `Checked IN ${qty} × ${s.name} (${s.location}) — ${job}`);
+      }
+      closeModal('supply-action-modal');
+      refreshAll();
+      showToast(`${supplyActionMode === 'OUT' ? 'Checked out' : 'Checked in'} ${qty} × ${s.name}`, 'success');
+    }
+
+    function openAddSupplyModal() { openModal('add-supply-modal'); }
+
+    async function handleAddSupplySubmit(e) {
+      e.preventDefault();
+      const newSup = {
+        id: 'SUP-' + Date.now().toString().slice(-4),
+        location: document.getElementById('new-sup-loc').value.trim().toUpperCase(),
+        zone: document.getElementById('new-sup-zone').value,
+        name: document.getElementById('new-sup-name').value.trim(),
+        description: document.getElementById('new-sup-desc').value.trim(),
+        unit: document.getElementById('new-sup-unit').value.trim(),
+        qty: parseInt(document.getElementById('new-sup-qty').value, 10) || 0,
+        min: parseInt(document.getElementById('new-sup-min').value, 10) || 1,
+        max: parseInt(document.getElementById('new-sup-max').value, 10) || 10
+      };
+      if (!cloudEnabled) supplies.unshift(newSup);
+      await saveRecord('supplies', newSup);
+      selectedLabelIds.add(newSup.id);
+      addLog('SUPPLY', 'Main Paint Shop', `Added new supply SKU: ${newSup.name} (${newSup.location})`);
+      e.target.reset();
+      closeModal('add-supply-modal');
+      refreshAll();
+      showToast(`Added ${newSup.name}`, 'success');
+    }
+
+    // =========================================================================
+    // 6. AIRTAG MAP & EQUIPMENT + MANDATORY ✋ STOP CHECK-IN
+    // =========================================================================
+    function getPinStyle(eq) {
+      const days = eq.status === 'CHECKED_OUT' ? getDaysOut(eq.lastCheckedOutAt) : 0;
+      if (days >= 14) return { bg: 'bg-red-600', label: `Overdue (${days}d)`, urgent: true };
+      if (eq.battery < 20) return { bg: 'bg-red-600', label: `Low Battery (${eq.battery}%)`, urgent: true };
+      if (eq.status === 'CHECKED_OUT') return { bg: 'bg-blue-600', label: 'Checked Out', urgent: false };
+      return { bg: 'bg-emerald-500', label: 'In Shop', urgent: false };
+    }
+
+    function renderEquipment() {
+      const mapLayer = document.getElementById('map-pins-layer');
+      mapLayer.innerHTML = equipment.map(eq => {
+        const pin = getPinStyle(eq);
+        return `
+          <button onclick="focusEquipment('${eq.id}')" style="left:${eq.coords.x}%; top:${eq.coords.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 group z-10 hover:z-20 focus:outline-none">
+            <div class="w-8 h-8 rounded-full ${pin.bg} text-white flex items-center justify-center font-black text-[10px] shadow-lg border-2 border-white ${pin.urgent ? 'pin-pulse' : ''}">
+              ${eq.id.replace('EQ-', '')}
+            </div>
+            <div class="hidden group-hover:block absolute left-1/2 -translate-x-1/2 bottom-10 bg-slate-900 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg whitespace-nowrap shadow-xl pointer-events-none">
+              ${escapeHtml(eq.name)}<br><span class="text-yellow-400">${escapeHtml(eq.location)} • 🔋${eq.battery}%</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const q = document.getElementById('eq-search').value.trim().toLowerCase();
+      const filtered = equipment.filter(eq =>
+        !q ||
+        eq.name.toLowerCase().includes(q) ||
+        eq.id.toLowerCase().includes(q) ||
+        eq.airTagId.toLowerCase().includes(q) ||
+        eq.location.toLowerCase().includes(q) ||
+        (eq.lastCheckedOutBy && eq.lastCheckedOutBy.toLowerCase().includes(q))
+      );
+
+      document.getElementById('equipment-grid').innerHTML = filtered.map(eq => {
+        const pin = getPinStyle(eq);
+        const days = eq.status === 'CHECKED_OUT' ? getDaysOut(eq.lastCheckedOutAt) : 0;
+        const isOverdue = eq.status === 'CHECKED_OUT' && days >= 14;
+        const isLowBatt = eq.battery < 20;
+        const battBar = isLowBatt ? 'bg-red-500' : eq.battery < 50 ? 'bg-amber-400' : 'bg-emerald-500';
+        const dtStr = new Date(eq.lastCheckedOutAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+
+        return `
+          <div id="eq-card-${eq.id}" class="bg-white rounded-2xl p-4 border-2 ${isOverdue || isLowBatt ? 'border-red-400' : 'border-slate-200'} shadow-sm flex flex-col justify-between gap-3 transition">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded bg-slate-900 text-yellow-400 font-mono font-black text-xs">${eq.id}</span>
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono font-bold text-[11px]">📡 ${eq.airTagId}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white ${pin.bg}">${pin.label}</span>
+              </div>
+              <h3 class="font-extrabold text-slate-900 text-base">${escapeHtml(eq.name)}</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">${escapeHtml(eq.description)}</p>
+
+              <div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                <div class="flex justify-between">
+                  <span class="text-slate-500 font-semibold">Location:</span>
+                  <span class="font-extrabold text-slate-900">📍 ${escapeHtml(eq.location)}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-500 font-semibold">Last Checked Out:</span>
+                  <span class="font-bold text-slate-800">${escapeHtml(eq.lastCheckedOutBy)} (${dtStr})</span>
+                </div>
+                ${eq.status === 'CHECKED_OUT' ? `
+                <div class="flex justify-between">
+                  <span class="text-slate-500 font-semibold">Duration Out:</span>
+                  <span class="font-black ${isOverdue ? 'text-red-600' : 'text-blue-700'}">${days} day(s) ${isOverdue ? '🚨 OVERDUE' : ''}</span>
+                </div>` : ''}
+                <div class="pt-1">
+                  <div class="flex justify-between mb-1">
+                    <span class="text-slate-500 font-semibold">🔋 AirTag Battery (${eq.lastPing}):</span>
+                    <span class="font-black ${isLowBatt ? 'text-red-600' : 'text-slate-800'}">${eq.battery}% ${isLowBatt ? '🚨' : ''}</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                    <div class="h-full rounded-full ${battBar}" style="width:${eq.battery}%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-1">
+              ${eq.status === 'IN_SHOP' ? `
+                <button onclick="openEquipmentCheckOut('${eq.id}')" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-yellow-400 font-extrabold text-sm transition">
+                  Check Out Equipment →
+                </button>
+              ` : `
+                <button onclick="openStopCheckInModal('${eq.id}')" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm transition shadow-sm">
+                  ✋ Check In Equipment
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function focusEquipment(eqId) {
+      const el = document.getElementById(`eq-card-${eqId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-4', 'ring-yellow-400');
+        setTimeout(() => el.classList.remove('ring-4', 'ring-yellow-400'), 1800);
+      }
+    }
+
+    function openEquipmentCheckOut(eqId) {
+      const eq = equipment.find(x => x.id === eqId);
+      if (!eq) return;
+      activeEqId = eqId;
+      document.getElementById('co-eq-id').textContent = eq.id;
+      document.getElementById('co-eq-name').textContent = eq.name;
+      document.getElementById('co-eq-desc').textContent = eq.description;
+      document.getElementById('co-eq-user').textContent = currentUser.name;
+      openModal('eq-checkout-modal');
+    }
+
+    async function confirmEquipmentCheckOut() {
+      const eq = equipment.find(x => x.id === activeEqId);
+      if (!eq) return;
+      const job = document.getElementById('co-eq-job').value;
+      const c = JOB_COORDS[job] || { x: 50, y: 50 };
+
+      eq.status = 'CHECKED_OUT';
+      eq.location = job;
+      eq.coords = { x: c.x + (Math.random() * 5 - 2.5), y: c.y + (Math.random() * 5 - 2.5) };
+      eq.lastCheckedOutBy = currentUser.name;
+      eq.lastCheckedOutAt = new Date().toISOString();
+      eq.lastPing = 'Just now';
+
+      await saveRecord('equipment', eq);
+      addLog('EQUIPMENT', job, `Checked OUT ${eq.name} (${eq.id}) to ${job}`);
+      closeModal('eq-checkout-modal');
+      refreshAll();
+      showToast(`Checked out ${eq.name}`, 'success');
+    }
+
+    function openStopCheckInModal(eqId) {
+      const eq = equipment.find(x => x.id === eqId);
+      if (!eq) return;
+      activeEqId = eqId;
+      document.getElementById('stop-tool-subtitle').textContent = `${eq.name} (${eq.id})`;
+      document.getElementById('chk-damage').checked = false;
+      document.getElementById('chk-cleaned').checked = false;
+      document.getElementById('chk-blown').checked = false;
+      document.getElementById('chk-needs-repair').checked = false;
+      document.getElementById('inline-repair-issue').value = '';
+      document.getElementById('inline-repair-box').classList.add('hidden');
+      document.getElementById('stop-error').textContent = '';
+      updateStopConfirmState();
+      openModal('stop-checkin-modal');
+    }
+
+    function updateStopConfirmState() {
+      const ok =
+        document.getElementById('chk-damage').checked &&
+        document.getElementById('chk-cleaned').checked &&
+        document.getElementById('chk-blown').checked;
+      document.getElementById('btn-confirm-stop-checkin').disabled = !ok;
+    }
+
+    function toggleInlineRepairFields() {
+      const yes = document.getElementById('chk-needs-repair').checked;
+      document.getElementById('inline-repair-box').classList.toggle('hidden', !yes);
+    }
+
+    async function confirmEquipmentCheckIn() {
+      const needsRepair = document.getElementById('chk-needs-repair').checked;
+      const issueText = document.getElementById('inline-repair-issue').value.trim();
+
+      if (needsRepair && !issueText) {
+        document.getElementById('stop-error').textContent = 'Please enter a description of the damage or maintenance needed.';
+        return;
+      }
+
+      const eq = equipment.find(x => x.id === activeEqId);
+      if (!eq) return;
+
+      eq.status = 'IN_SHOP';
+      eq.location = 'Main Paint Shop';
+      eq.coords = { x: 46 + (Math.random() * 6 - 3), y: 50 + (Math.random() * 6 - 3) };
+      eq.lastPing = 'Just now';
+
+      await saveRecord('equipment', eq);
+
+      if (needsRepair) {
+        const rep = {
+          id: 'REP-' + Date.now().toString().slice(-4),
+          date: new Date().toISOString().slice(0, 10),
+          toolType: eq.toolType,
+          toolDescription: `${eq.name} (${eq.id})`,
+          issue: issueText,
+          reportedBy: currentUser.name,
+          status: 'Needs Repair'
+        };
+        if (!cloudEnabled) repairs.unshift(rep);
+        await saveRecord('repairs', rep);
+        addLog('REPAIR', 'Main Paint Shop', `Check-in damage reported for ${eq.name} (${eq.id}): ${issueText}`);
+      }
+
+      addLog('EQUIPMENT', 'Main Paint Shop', `Checked IN ${eq.name} (${eq.id}) — Inspection Passed${needsRepair ? ' + Repair Ticket Posted' : ''}`);
+      closeModal('stop-checkin-modal');
+      refreshAll();
+      showToast(needsRepair ? 'Tool checked in & Repair Ticket posted!' : `Checked in ${eq.name}`, 'success');
+    }
+
+    // =========================================================================
+    // 7. ITEMS FOR REPAIR BOARD
+    // =========================================================================
+    function openRepairModal() {
+      document.getElementById('rep-date').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('rep-type').value = '';
+      document.getElementById('rep-tool-desc').value = '';
+      document.getElementById('rep-issue').value = '';
+      openModal('repair-modal');
+    }
+
+    async function handleRepairSubmit(e) {
+      e.preventDefault();
+      const rep = {
+        id: 'REP-' + Date.now().toString().slice(-4),
+        date: document.getElementById('rep-date').value,
+        toolType: document.getElementById('rep-type').value.trim(),
+        toolDescription: document.getElementById('rep-tool-desc').value.trim(),
+        issue: document.getElementById('rep-issue').value.trim(),
+        reportedBy: currentUser.name,
+        status: 'Needs Repair'
+      };
+      if (!cloudEnabled) repairs.unshift(rep);
+      await saveRecord('repairs', rep);
+      addLog('REPAIR', 'Main Paint Shop', `Reported ${rep.toolType} (${rep.toolDescription}): ${rep.issue}`);
+      closeModal('repair-modal');
+      refreshAll();
+      showToast('Repair ticket posted for all employees', 'success');
+    }
+
+    async function setRepairStatus(id, status) {
+      const r = repairs.find(x => x.id === id);
+      if (!r) return;
+      r.status = status;
+      await saveRecord('repairs', r);
+      addLog('REPAIR', 'Main Paint Shop', `Updated ${r.toolDescription} (${r.id}) status to ${status}`);
+      refreshAll();
+      showToast(`Repair marked as ${status}`, 'success');
+    }
+
+    function renderRepairs() {
+      const list = document.getElementById('repairs-list');
+      if (!repairs.length) {
+        list.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center text-slate-500 font-bold border border-slate-200">No items currently on the repair board.</div>`;
+        return;
+      }
+      list.innerHTML = repairs.map(r => {
+        const badge = r.status === 'Fixed'
+          ? 'bg-emerald-100 text-emerald-700'
+          : r.status === 'In Repair'
+          ? 'bg-amber-100 text-amber-800'
+          : 'bg-red-100 text-red-700';
+
+        return `
+          <div class="bg-white rounded-2xl p-4 border-2 ${r.status === 'Needs Repair' ? 'border-red-300' : 'border-slate-200'} shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-xs font-mono font-bold text-slate-400">${r.id} • ${r.date}</div>
+                <h3 class="font-extrabold text-slate-900 text-base">${escapeHtml(r.toolDescription)}</h3>
+                <div class="text-xs font-bold text-slate-500">Tool Type: ${escapeHtml(r.toolType)}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${badge} shrink-0">${r.status}</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 font-medium">${escapeHtml(r.issue)}</div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              <span class="text-slate-500">Reported by <strong class="text-slate-800">${escapeHtml(r.reportedBy)}</strong></span>
+              <div class="flex gap-1.5">
+                <button onclick="setRepairStatus('${r.id}', 'Needs Repair')" class="px-2.5 py-1 rounded-lg ${r.status === 'Needs Repair' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'} font-bold">Needs Repair</button>
+                <button onclick="setRepairStatus('${r.id}', 'In Repair')" class="px-2.5 py-1 rounded-lg ${r.status === 'In Repair' ? 'bg-amber-500 text-slate-900' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'} font-bold">In Repair</button>
+                <button onclick="setRepairStatus('${r.id}', 'Fixed')" class="px-2.5 py-1 rounded-lg ${r.status === 'Fixed' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'} font-bold">Fixed</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. ALERTS TAB
+    // =========================================================================
+    function renderAlerts() {
+      const { overdue, lowBattery, lowStock } = getAlertsSummary();
+      document.getElementById('alert-overdue-count').textContent = overdue.length;
+      document.getElementById('alert-battery-count').textContent = lowBattery.length;
+      document.getElementById('alert-stock-count').textContent = lowStock.length;
+
+      document.getElementById('alert-overdue-list').innerHTML = !overdue.length
+        ? `<p class="text-xs text-slate-400 font-bold text-center py-6">No overdue equipment.</p>`
+        : overdue.map(eq => {
+            const days = getDaysOut(eq.lastCheckedOutAt);
+            return `
+              <div class="p-3 rounded-xl bg-red-50 border border-red-200 space-y-1.5">
+                <div class="font-extrabold text-sm text-red-900">🚨 ${escapeHtml(eq.name)}</div>
+                <div class="text-xs font-black text-red-700">Out for ${days} days</div>
+                <div class="text-xs text-slate-700">Holder: <strong>${escapeHtml(eq.lastCheckedOutBy)}</strong> • 📍 ${escapeHtml(eq.location)}</div>
+                <button onclick="openStopCheckInModal('${eq.id}')" class="mt-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold">✋ Check In Now</button>
+              </div>
+            `;
+          }).join('');
+
+      document.getElementById('alert-battery-list').innerHTML = !lowBattery.length
+        ? `<p class="text-xs text-slate-400 font-bold text-center py-6">All AirTag batteries healthy.</p>`
+        : lowBattery.map(eq => `
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+              <div class="font-extrabold text-sm text-slate-900">🪫 ${escapeHtml(eq.name)}</div>
+              <div class="text-xs font-black text-red-600">${eq.battery}% battery (${eq.airTagId})</div>
+              <div class="text-xs text-slate-600">Replace CR2032 battery • 📍 ${escapeHtml(eq.location)}</div>
+            </div>
+          `).join('');
+
+      document.getElementById('alert-stock-list').innerHTML = !lowStock.length
+        ? `<p class="text-xs text-slate-400 font-bold text-center py-6">All supplies above Min threshold.</p>`
+        : lowStock.map(s => {
+            const orderQty = Math.max(1, s.max - s.qty);
+            return `
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-extrabold text-sm text-slate-900">${escapeHtml(s.name)}</div>
+                  <div class="text-xs text-red-600 font-bold">Qty: ${s.qty} (Min: ${s.min}) • Order ${orderQty} ${escapeHtml(s.unit)}</div>
+                </div>
+                <button onclick="openSupplyActionModal('${s.id}', 'IN')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-yellow-400 text-xs font-bold shrink-0">Restock</button>
+              </div>
+            `;
+          }).join('');
+    }
+
+    function copyReorderList() {
+      const low = supplies.filter(s => s.qty <= s.min);
+      if (!low.length) return showToast('No low-stock supplies to copy', 'error');
+      const text = ['PAINTSHOP PRO — REORDER LIST', '----------------------------',
+        ...low.map(s => `[ ] Order ${Math.max(1, s.max - s.qty)} ${s.unit} of ${s.name} (${s.location}) — Current: ${s.qty} / Min: ${s.min}`)
+      ].join('\n');
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Reorder list copied to clipboard!', 'success');
+      } catch (e) {
+        showToast('Copy failed', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // 9. QR SCANNER SIMULATOR & PRINTABLE QR LABELS
+    // =========================================================================
+    function openScannerModal() {
+      document.getElementById('scan-input').value = '';
+      const all = [
+        ...supplies.map(s => ({ id: s.id, code: s.location, name: s.name, kind: 'supply' })),
+        ...equipment.map(e => ({ id: e.id, code: e.id, name: e.name, kind: 'equipment' }))
+      ];
+      document.getElementById('scanner-quick-list').innerHTML = all.map(item => `
+        <button onclick="triggerScan('${item.kind}', '${item.id}')" class="w-full p-2.5 rounded-xl bg-slate-50 hover:bg-yellow-50 border border-slate-200 hover:border-yellow-400 text-left flex items-center justify-between gap-2 transition">
+          <div class="min-w-0">
+            <div class="font-bold text-xs sm:text-sm text-slate-900 truncate">${escapeHtml(item.name)}</div>
+            <div class="text-[11px] font-mono text-slate-500">${item.code} • ${item.kind === 'equipment' ? 'AirTag Tool' : 'Shelf Supply'}</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-yellow-400 text-xs font-bold shrink-0">Scan</span>
+        </button>
+      `).join('');
+      openModal('scanner-modal');
+    }
+
+    function handleScanInput(e) {
+      e.preventDefault();
+      const val = document.getElementById('scan-input').value.trim().toUpperCase();
+      if (!val) return;
+      const sup = supplies.find(s => s.location.toUpperCase() === val || s.name.toUpperCase().includes(val));
+      if (sup) return triggerScan('supply', sup.id);
+      const eq = equipment.find(e => e.id.toUpperCase() === val || e.airTagId.toUpperCase() === val || e.name.toUpperCase().includes(val));
+      if (eq) return triggerScan('equipment', eq.id);
+      showToast(`Code "${val}" not found`, 'error');
+    }
+
+    function triggerScan(kind, id) {
+      closeModal('scanner-modal');
+      if (kind === 'supply') {
+        openSupplyActionModal(id, 'OUT');
+      } else {
+        const eq = equipment.find(x => x.id === id);
+        if (!eq) return;
+        if (eq.status === 'IN_SHOP') openEquipmentCheckOut(eq.id);
+        else openStopCheckInModal(eq.id);
+      }
+    }
+
+    function generateQrSvg(text, cellSize = 3) {
+      try {
+        if (typeof qrcode !== 'undefined') {
+          const qr = qrcode(0, 'M');
+          qr.addData(text);
+          qr.make();
+          return qr.createSvgTag({ cellSize, margin: 1, scalable: true });
+        }
+      } catch (e) {}
+      return `<svg viewBox="0 0 40 40" class="w-full h-full"><rect width="40" height="40" fill="#fff"/><rect x="4" y="4" width="12" height="12" fill="#0F172A"/><rect x="24" y="4" width="12" height="12" fill="#0F172A"/><rect x="4" y="24" width="12" height="12" fill="#0F172A"/></svg>`;
+    }
+
+    function setLabelFormat(fmt) {
+      labelFormat = fmt;
+      document.getElementById('fmt-standard').className = fmt === 'standard'
+        ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 text-yellow-400 transition'
+        : 'px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('fmt-compact').className = fmt === 'compact'
+        ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 text-yellow-400 transition'
+        : 'px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+      renderLabelsTab();
+    }
+
+    function toggleLabelSelect(id) {
+      if (selectedLabelIds.has(id)) selectedLabelIds.delete(id);
+      else selectedLabelIds.add(id);
+      renderLabelsTab();
+    }
+
+    function selectAllLabels(all) {
+      selectedLabelIds.clear();
+      if (all) {
+        supplies.forEach(s => selectedLabelIds.add(s.id));
+        equipment.forEach(e => selectedLabelIds.add(e.id));
+      }
+      renderLabelsTab();
+    }
+
+    function renderLabelsTab() {
+      const combined = [
+        ...supplies.map(s => ({ id: s.id, code: s.location, name: s.name, desc: s.description, meta: `MIN: ${s.min} | MAX: ${s.max} ${s.unit}` })),
+        ...equipment.map(e => ({ id: e.id, code: e.id, name: e.name, desc: e.description, meta: `AirTag: ${e.airTagId}` }))
+      ];
+
+      document.getElementById('selected-label-count').textContent = selectedLabelIds.size;
+      document.getElementById('label-selector-list').innerHTML = combined.map(item => {
+        const checked = selectedLabelIds.has(item.id);
+        return `
+          <label class="flex items-center gap-2 p-2 rounded-lg border ${checked ? 'bg-yellow-50 border-yellow-400' : 'bg-slate-50 border-slate-200'} cursor-pointer text-xs">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleLabelSelect('${item.id}')" class="w-4 h-4 accent-slate-900">
+            <span class="font-mono font-bold text-slate-700">${item.code}</span>
+            <span class="truncate text-slate-900 font-medium">${escapeHtml(item.name)}</span>
+          </label>
+        `;
+      }).join('');
+
+      const selected = combined.filter(c => selectedLabelIds.has(c.id));
+      const grid = document.getElementById('label-preview-grid');
+      if (!selected.length) {
+        grid.className = 'text-center py-8 text-slate-400 font-bold';
+        grid.innerHTML = 'Select one or more items above to preview printable QR labels.';
+        return;
+      }
+
+      if (labelFormat === 'standard') {
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4';
+        grid.innerHTML = selected.map(item => `
+          <div class="print-label-card border-2 border-slate-900 rounded-xl p-3 flex items-center gap-3 bg-white">
+            <div class="w-20 h-20 shrink-0 border border-slate-200 p-1 rounded-lg bg-white">
+              ${generateQrSvg(`PAINTSHOP|${item.code}|${item.id}`, 3)}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="inline-block px-2 py-0.5 rounded bg-slate-900 text-yellow-400 font-mono font-black text-xs mb-1">${item.code}</div>
+              <div class="font-extrabold text-slate-900 text-sm leading-tight">${escapeHtml(item.name)}</div>
+              <div class="text-[11px] text-slate-600 line-clamp-2 mt-0.5">${escapeHtml(item.desc)}</div>
+              <div class="text-[10px] font-bold text-slate-500 mt-1 pt-1 border-t border-slate-200">${escapeHtml(item.meta)}</div>
+            </div>
+          </div>
+        `).join('');
+      } else {
+        grid.className = 'grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3';
+        grid.innerHTML = selected.map(item => `
+          <div class="print-label-card border-2 border-slate-900 rounded-lg p-2 flex flex-col items-center text-center bg-white">
+            <div class="font-mono font-black text-[11px] bg-slate-900 text-yellow-400 px-1.5 py-0.5 rounded w-full mb-1">${item.code}</div>
+            <div class="w-16 h-16 my-0.5">${generateQrSvg(`PAINTSHOP|${item.code}|${item.id}`, 2)}</div>
+            <div class="font-bold text-[10px] leading-tight text-slate-900 line-clamp-2 mt-1">${escapeHtml(item.name)}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // =========================================================================
+    // 10. ACTIVITY & JOB LOG
+    // =========================================================================
+    function renderActivity() {
+      const empSel = document.getElementById('activity-emp-filter');
+      const currentEmpVal = empSel.value;
+      empSel.innerHTML = `<option value="ALL">All Employees</option>` +
+        employees.map(e => `<option value="${escapeHtml(e.name)}" ${e.name === currentEmpVal ? 'selected' : ''}>${escapeHtml(e.name)}</option>`).join('');
+
+      const jobF = document.getElementById('activity-job-filter').value;
+      const empF = empSel.value;
+
+      const filtered = logs.filter(l =>
+        (jobF === 'ALL' || l.job === jobF) &&
+        (empF === 'ALL' || l.user === empF)
+      );
+
+      const feed = document.getElementById('activity-feed');
+      if (!filtered.length) {
+        feed.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-slate-500 font-bold border border-slate-200">No activity matching these filters.</div>`;
+        return;
+      }
+
+      feed.innerHTML = filtered.map(l => {
+        const tag = l.type === 'EQUIPMENT' ? 'bg-blue-100 text-blue-800' : l.type === 'REPAIR' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800';
+        const time = new Date(l.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return `
+          <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-start gap-2.5">
+              <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase ${tag} mt-0.5 shrink-0">${l.type}</span>
+              <div>
+                <div class="text-sm font-bold text-slate-900">${escapeHtml(l.message)}</div>
+                <div class="text-xs text-slate-500">By <strong>${escapeHtml(l.user)}</strong> • Job: <strong>${escapeHtml(l.job || 'Main Paint Shop')}</strong></div>
+              </div>
+            </div>
+            <div class="text-xs font-semibold text-slate-400 shrink-0">${time}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 11. EMPLOYEES MANAGEMENT (ADMIN)
+    // =========================================================================
+    function renderEmployees() {
+      document.getElementById('employees-grid').innerHTML = employees.map(emp => `
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="font-extrabold text-slate-900">${escapeHtml(emp.name)}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(emp.title)}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${emp.role === 'Admin' ? 'bg-yellow-100 text-yellow-800' : 'bg-slate-100 text-slate-700'}">${emp.role}</span>
+          </div>
+          <div class="text-xs font-mono bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">PIN: <strong class="text-slate-900">${emp.pin}</strong></div>
+          <div class="flex gap-2">
+            <button onclick="openEmployeeModal('${emp.id}')" class="flex-1 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-yellow-400 font-bold text-xs transition">Edit</button>
+            ${emp.id !== 'emp-1' ? `<button onclick="removeEmployee('${emp.id}')" class="flex-1 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs transition">Remove</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openEmployeeModal(empId = null) {
+      document.getElementById('emp-edit-id').value = empId || '';
+      if (empId) {
+        const emp = employees.find(e => e.id === empId);
+        if (!emp) return;
+        document.getElementById('emp-modal-title').textContent = 'Edit Employee';
+        document.getElementById('emp-name').value = emp.name;
+        document.getElementById('emp-title').value = emp.title;
+        document.getElementById('emp-pin').value = emp.pin;
+        document.getElementById('emp-role').value = emp.role;
+      } else {
+        document.getElementById('emp-modal-title').textContent = 'Add Employee';
+        document.getElementById('emp-name').value = '';
+        document.getElementById('emp-title').value = '';
+        document.getElementById('emp-pin').value = '';
+        document.getElementById('emp-role').value = 'Crew';
+      }
+      openModal('employee-modal');
+    }
+
+    async function handleEmployeeSubmit(e) {
+      e.preventDefault();
+      const editId = document.getElementById('emp-edit-id').value;
+      const empObj = {
+        id: editId || 'emp-' + Date.now(),
+        name: document.getElementById('emp-name').value.trim(),
+        title: document.getElementById('emp-title').value.trim(),
+        pin: document.getElementById('emp-pin').value.trim(),
+        role: document.getElementById('emp-role').value
+      };
+
+      if (!cloudEnabled) {
+        const idx = employees.findIndex(x => x.id === empObj.id);
+        if (idx >= 0) employees[idx] = empObj;
+        else employees.push(empObj);
+      }
+      await saveRecord('employees', empObj);
+      closeModal('employee-modal');
+      refreshAll();
+      showToast(`Saved employee ${empObj.name}`, 'success');
+    }
+
+    async function removeEmployee(id) {
+      if (!cloudEnabled) employees = employees.filter(e => e.id !== id);
+      await deleteRecord('employees', id);
+      refreshAll();
+      showToast('Employee removed', 'success');
+    }
+
+    // =========================================================================
+    // 12. UTILITIES & EXPORTS
+    // =========================================================================
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+    function showToast(msg, type = 'success') {
+      const c = document.getElementById('toast-container');
+      const d = document.createElement('div');
+      d.className = `${type === 'error' ? 'bg-red-600 text-white' : 'bg-slate-900 text-yellow-400 border border-yellow-400/40'} px-4 py-3 rounded-xl shadow-lg font-bold text-sm pointer-events-auto transition-all`;
+      d.textContent = msg;
+      c.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 2800);
+    }
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    Object.assign(window, {
+      handleLoginSubmit, quickLogin, logout, switchTab,
+      setZoneFilter, renderSupplies, updateReorderMin, openSupplyActionModal, setSupplyMode, adjustSupplyQty, submitSupplyAction, openAddSupplyModal, handleAddSupplySubmit,
+      renderEquipment, focusEquipment, openEquipmentCheckOut, confirmEquipmentCheckOut, openStopCheckInModal, updateStopConfirmState, toggleInlineRepairFields, confirmEquipmentCheckIn,
+      openRepairModal, handleRepairSubmit, setRepairStatus,
+      copyReorderList,
+      openScannerModal, handleScanInput, triggerScan, setLabelFormat, toggleLabelSelect, selectAllLabels,
+      renderActivity,
+      openEmployeeModal, handleEmployeeSubmit, removeEmployee,
+      openModal, closeModal
+    });
+
+    window.addEventListener('load', () => {
+      initCloud();
+    });
+  </script>
+</body>
+</html>
